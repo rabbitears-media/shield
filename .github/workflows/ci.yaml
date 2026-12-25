@@ -1,0 +1,117 @@
+name: ci
+
+# Each job is one `make` target on Linux, on the runner's own JDK 21 and
+# Android SDK: checks first, then android-lint, test-unit and build side by
+# side, then smoke on the APK build made. Only build cross-compiles the server,
+# which needs the NDK, the latest stable Go and Node LTS.
+#
+# `branches` is spelled out: a bare `push:` also matches tags.
+#
+# One run at a time per branch, so a burst of pushes does not stack runs; a
+# push that arrives while another waits takes its place.
+on:
+  push:
+    branches: ['**']
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      # One Gradle User Home entry, keyed by the build files alone, serves every
+      # job: test-unit writes it on main and the other jobs only read it.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - run: make checks
+
+  android-lint:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - run: make android-lint
+
+  test-unit:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      # Saves on main only, the action's default.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - run: make test-unit
+
+  # versionCode is the commit count, hence the full history.
+  build:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      # The server's source, and so its go.mod, is cloned by scripts/server.sh.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - run: make deps
+      - run: make build/app-debug.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-debug
+          path: build/app-debug.apk
+          if-no-files-found: error
+
+  # The x86_64 server on an Android 11 emulator, Shield's Android, under KVM.
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: app-debug
+          path: build
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          disable-animations: true
+          script: ADB=adb scripts/smoke.sh build/app-debug.apk

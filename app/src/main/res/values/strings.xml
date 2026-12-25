@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rabbit Ears Server</string>
+    <string name="channel_name">Server</string>
+    <string name="notification_running">Serving at %1$s</string>
+    <string name="notification_starting">Starting</string>
+    <string name="state_stopped">Stopped</string>
+    <string name="state_starting">Starting</string>
+    <string name="state_running">Running</string>
+    <string name="state_failed">Stopped after repeated failures</string>
+    <string name="start">Start</string>
+    <string name="stop">Stop</string>
+    <string name="start_on_boot">Start when the device starts</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="all_files">Allow access to all files</string>
+    <string name="all_files_help">The server reads your libraries by path. Without this access it sees only its own folder. If Settings has no such screen, run: %1$s</string>
+    <string name="no_network">No network</string>
+    <string name="server_version">Server %1$s</string>
+    <string name="log">Log</string>
+</resources>
