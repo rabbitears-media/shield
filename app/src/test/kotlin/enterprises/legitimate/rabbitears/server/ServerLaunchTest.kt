@@ -19,7 +19,15 @@ class ServerLaunchTest {
 
         val launch = serverLaunch(lib, files, cache, "America/New_York")
 
-        assertEquals(listOf(File(lib, "librabbitears.so").path), launch.command)
+        assertEquals(
+            listOf(
+                "/system/bin/sh",
+                "-c",
+                "echo \$\$; exec \"\$0\"",
+                File(lib, "librabbitears.so").path,
+            ),
+            launch.command,
+        )
         assertEquals(
             mapOf(
                 "RABBIT_EARS_PORT" to "8477",

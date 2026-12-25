@@ -15,8 +15,12 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.TimeZone
@@ -24,6 +28,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,9 +46,23 @@ const val TAG = "RabbitEarsServer"
  * group, so Android ends it with the app.
  */
 class ServerService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    @Volatile private var process: Process? = null
+    private val scope =
+        CoroutineScope(
+            SupervisorJob() +
+                Dispatchers.IO +
+                CoroutineExceptionHandler { _, e ->
+                    Log.e(TAG, "Supervising the server failed", e)
+                    Server.log.add("Supervising the server failed: $e")
+                    show(ServerState.FAILED)
+                    stopSelf()
+                },
+        )
+
+    // Guards stopping and server, and every change the supervisor makes to Server, the
+    // notification and the advertiser, so none lands after onDestroy.
+    private val lock = Any()
     @Volatile private var stopping = false
+    private var server: Running? = null
     private var running = false
     private lateinit var wakeLock: PowerManager.WakeLock
     private lateinit var multicastLock: WifiManager.MulticastLock
@@ -89,16 +108,14 @@ class ServerService : Service() {
     }
 
     override fun onDestroy() {
-        stopping = true
+        val s =
+            synchronized(lock) {
+                stopping = true
+                server
+            }
         scope.cancel()
         advertiser.stop()
-        process?.let { p ->
-            // SIGTERM lets the server drain and close its database; it gets ten seconds.
-            thread {
-                p.destroy()
-                if (!p.waitFor(10, TimeUnit.SECONDS)) p.destroyForcibly()
-            }
-        }
+        s?.let(::terminate)
         Server.health.value = null
         if (Server.state.value != ServerState.FAILED) Server.state.value = ServerState.STOPPED
         multicastLock.release()
@@ -109,18 +126,17 @@ class ServerService : Service() {
     private suspend fun supervise() {
         val policy = RestartPolicy()
         while (!stopping) {
-            Server.state.value = ServerState.STARTING
+            show(ServerState.STARTING)
             val started = SystemClock.elapsedRealtime()
             val code = runOnce()
             if (stopping) return
             Server.log.add("Rabbit Ears exited with status $code")
             val wait = policy.afterExit((SystemClock.elapsedRealtime() - started).milliseconds)
             if (wait == null) {
-                Server.state.value = ServerState.FAILED
+                show(ServerState.FAILED)
                 stopSelf()
                 return
             }
-            Server.state.value = ServerState.STARTING
             delay(wait)
         }
     }
@@ -139,16 +155,33 @@ class ServerService : Service() {
                 .redirectErrorStream(true)
                 .apply { environment().putAll(launch.environment) }
                 .start()
-        process = p
+        val output = p.inputStream.bufferedReader()
         val watch = launch { watchHealth() }
-        p.inputStream.bufferedReader().forEachLine {
-            Log.i(TAG, it)
-            Server.log.add(it)
+        try {
+            val s = Running(p, output.readLine().toInt())
+            val stopNow =
+                synchronized(lock) {
+                    server = s
+                    stopping
+                }
+            if (stopNow) terminate(s)
+            output.forEachLine {
+                Log.i(TAG, it)
+                Server.log.add(it)
+            }
+        } catch (e: IOException) {
+            // Only a forced stop, which closes the output, ends the reading early.
+            Log.w(TAG, "Stopped reading the server's output", e)
         }
-        val code = p.waitFor()
         watch.cancel()
-        Server.health.value = null
-        advertiser.stop()
+        val code = p.waitFor()
+        synchronized(lock) {
+            server = null
+            if (!stopping) {
+                Server.health.value = null
+                advertiser.stop()
+            }
+        }
         code
     }
 
@@ -157,23 +190,51 @@ class ServerService : Service() {
         while (true) {
             val health = runCatching { health() }.getOrNull()
             if (health != null) {
-                if (Server.state.value != ServerState.RUNNING) {
-                    Server.state.value = ServerState.RUNNING
-                    getSystemService(NotificationManager::class.java)
-                        .notify(
-                            NOTIFICATION,
-                            notification(
-                                getString(
-                                    R.string.notification_running,
-                                    address(this) ?: getString(R.string.no_network),
-                                ),
-                            ),
-                        )
+                synchronized(lock) {
+                    if (stopping) return
+                    if (Server.state.value != ServerState.RUNNING) show(ServerState.RUNNING)
+                    Server.health.value = health
+                    advertiser.advertise(instanceName(health.name), health.id)
                 }
-                Server.health.value = health
-                advertiser.advertise(instanceName(health.name), health.id)
             }
             delay(if (health == null) 1.seconds else 30.seconds)
+        }
+    }
+
+    /** Sets the server's state and the notification that tells it, unless the service stopped. */
+    private fun show(state: ServerState) =
+        synchronized(lock) {
+            if (stopping) return@synchronized
+            Server.state.value = state
+            val text =
+                when (state) {
+                    ServerState.RUNNING ->
+                        getString(
+                            R.string.notification_running,
+                            address(this) ?: getString(R.string.no_network),
+                        )
+                    else -> getString(R.string.notification_starting)
+                }
+            getSystemService(NotificationManager::class.java)
+                .notify(NOTIFICATION, notification(text))
+        }
+
+    /**
+     * Sends the server SIGTERM, on which it drains and closes its database, and kills it if it has
+     * not exited ten seconds later. Process.destroy() would close the server's output with the
+     * signal, and the server dies of SIGPIPE when it logs that it is shutting down.
+     */
+    private fun terminate(s: Running) {
+        thread {
+            try {
+                if (s.process.isAlive) Os.kill(s.pid, OsConstants.SIGTERM)
+            } catch (e: ErrnoException) {
+                Log.w(TAG, "Signaling the server failed", e)
+            }
+            if (!s.process.waitFor(10, TimeUnit.SECONDS)) s.process.destroyForcibly()
+            val line = "Rabbit Ears stopped with status ${s.process.waitFor()}"
+            Log.i(TAG, line)
+            Server.log.add(line)
         }
     }
 
@@ -204,6 +265,8 @@ class ServerService : Service() {
                 ),
             )
             .build()
+
+    private class Running(val process: Process, val pid: Int)
 
     companion object {
         private const val CHANNEL = "server"

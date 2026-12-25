@@ -71,7 +71,7 @@ $(DEBUG_KEY):
 run: build/app-debug.apk ## Install the debug build on the running emulator or attached device, and open it
 	$(ANDROID) run --apks=build/app-debug.apk
 
-smoke: build/app-debug.apk ## On the one running arm64 emulator or device: start the server from adb and after a reboot, each time until its health answers
+smoke: build/app-debug.apk ## On the one running arm64 emulator or device: start the server from adb and after a reboot, each time until its health answers, then stop it cleanly
 	ADB="$(ADB)" scripts/smoke.sh build/app-debug.apk
 
 test: style lint test-unit build ## Every gate CI enforces but smoke

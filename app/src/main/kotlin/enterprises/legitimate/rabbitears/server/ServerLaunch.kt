@@ -17,12 +17,20 @@ data class ServerLaunch(val command: List<String>, val environment: Map<String, 
  * executables only from [libDir] and under lib*.so names, while the server runs ffmpeg and ffprobe
  * by name from PATH, so PATH leads with links by those names. Go's default temporary folder on
  * Android, /data/local/tmp, is not the app's. TZ is the zone the server reports.
+ *
+ * The command's first line of output is the server's pid: a shell prints its own and execs the
+ * server in its place, because Process.pid() needs API 37.2.
  */
 fun serverLaunch(libDir: File, filesDir: File, cacheDir: File, zone: String): ServerLaunch {
     val bin = File(filesDir, "bin")
     linkTools(libDir, bin)
     return ServerLaunch(
-        listOf(File(libDir, "librabbitears.so").path),
+        listOf(
+            "/system/bin/sh",
+            "-c",
+            "echo \$\$; exec \"\$0\"",
+            File(libDir, "librabbitears.so").path,
+        ),
         mapOf(
             "RABBIT_EARS_PORT" to PORT.toString(),
             "RABBIT_EARS_DB" to File(filesDir, "rabbit-ears.db").path,

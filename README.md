@@ -28,8 +28,10 @@ Plex Media Server runs on Shield.
   enterprises.legitimate.rabbitears.server MANAGE_EXTERNAL_STORAGE allow`
   grants it.
 - `make smoke` installs the debug APK on the one running arm64 emulator or
-  device, starts the server from adb and waits for its health, then reboots it
-  and waits again. CI does not run it: no runner emulates arm64 Android.
+  device, starts the server from adb and waits for its health and its
+  advertisement, then reboots it and waits again, then stops the service and
+  checks that the server exited cleanly and the app did not crash. CI does not
+  run it: no runner emulates arm64 Android.
 - `make deploy` tags `main` `v<M.m.N>` once CI is green there. The tag's
   release job publishes the APK, signed with the upload key, the changelog's
   new entries and, since the packed ffmpeg is GPL, the FFmpeg, x264 and x265
