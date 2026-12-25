@@ -30,7 +30,9 @@ healthy() {
         sleep 2
     done
     echo "error: no health answer $1" >&2
-    "$adb" logcat -d -s RabbitEarsServer AndroidRuntime ActivityManager | tail -60 >&2
+    # The server's first lines hold a crash's cause; the system's last, the app's fate.
+    "$adb" logcat -d -s RabbitEarsServer | head -80 >&2
+    "$adb" logcat -d -s AndroidRuntime ActivityManager | tail -30 >&2
     return 1
 }
 
