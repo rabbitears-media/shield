@@ -64,6 +64,7 @@ sleep 15
 "$adb" reboot
 booted
 healthy "after reboot"
+logged "Advertised as"
 
 "$adb" logcat -b crash -c
 # am stopservice exits 255 even when it stops the service.
