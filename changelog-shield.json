@@ -3,7 +3,8 @@
     "date": "2026-12-25",
     "changes": [
       "Runs the Rabbit Ears server on an Android TV device such as NVIDIA Shield, with its address, state and log on screen.",
-      "Start and stop the server from the app, and have it start when the device boots."
+      "Start and stop the server from the app, and have it start when the device boots.",
+      "Includes ffmpeg, so the server probes, scans and transcodes your libraries."
     ]
   }
 ]

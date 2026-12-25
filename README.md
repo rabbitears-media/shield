@@ -6,9 +6,13 @@ Plex Media Server runs on Shield.
 ------------------------------------------------------------------------
 ## How It Works
 - The app packs the server release `server-version` names, cross-compiled for
-  Android by `scripts/server.sh` with the NDK, as `librabbitears.so` for
-  arm64-v8a and x86_64 (emulators). Android runs an app's executables only
-  from its native library folder and under `lib*.so` names.
+  arm64-v8a by `scripts/server.sh` with the NDK, as `librabbitears.so`, and
+  `ffmpeg` and `ffprobe`, built by `scripts/ffmpeg.sh` from pinned FFmpeg,
+  x264 and x265 sources with Android's MediaCodec codecs, as `libffmpeg.so`
+  and `libffprobe.so`. Android runs an app's executables only from its native
+  library folder and under `lib*.so` names. The server runs `ffmpeg` and
+  `ffprobe` by name, so the service links them by those names into a folder
+  first on the server's `PATH`.
 - A foreground service runs the server as a child process on port 8477 for as
   long as the service runs, and restarts it when it exits on its own, leaving
   it stopped after five quick exits in a row. It holds a wake lock, so the
@@ -23,26 +27,25 @@ Plex Media Server runs on Shield.
   has no screen for it, `adb shell appops set
   enterprises.legitimate.rabbitears.server MANAGE_EXTERNAL_STORAGE allow`
   grants it.
-- The server runs `ffmpeg` and `ffprobe` by name: the service links the
-  `libffmpeg.so` and `libffprobe.so` a build packs into a folder first on the
-  server's `PATH`.
-- `make smoke` installs the debug APK on the one running emulator or device,
-  starts the server from adb and waits for its health, then reboots it and
-  waits again. CI runs it on an Android 11 x86_64 emulator, Shield's Android.
+- `make smoke` installs the debug APK on the one running arm64 emulator or
+  device, starts the server from adb and waits for its health, then reboots it
+  and waits again. CI does not run it: no runner emulates arm64 Android.
 - `make deploy` tags `main` `v<M.m.N>` once CI is green there. The tag's
-  release job publishes the APK, signed with the upload key, and the
-  changelog's new entries as a GitHub release.
+  release job publishes the APK, signed with the upload key, the changelog's
+  new entries and, since the packed ffmpeg is GPL, the FFmpeg, x264 and x265
+  sources it was built from, as a GitHub release.
 
-Limitations: no build packs ffmpeg yet, so the server cannot probe, scan or
-transcode. The server does not build for 32-bit ARM, so devices with a 32-bit
-userspace, such as the 2019 Shield TV (not Pro), cannot install the app. The app is not on Google Play, which allows All files access for
-no media app.
+Limitations: the server transcodes in software only; it uses no MediaCodec
+encoder or decoder yet. Only arm64 devices install the app: the server does
+not build for 32-bit ARM, which the 2019 Shield TV (not Pro) runs, and on
+x86_64 Android its SQLite makes a system call Android forbids. The app is not
+on Google Play, which allows All files access for no media app.
 
 ------------------------------------------------------------------------
 ## Requirements
 - macOS with Homebrew, `make` and `git`.
-- JDK 21, the Android SDK and NDK, Go, Node and shellcheck, which `make deps`
-  installs.
+- JDK 21, the Android SDK and NDK, Go, Node, cmake, pkg-config and
+  shellcheck, which `make deps` installs.
 
 ------------------------------------------------------------------------
 *End of README*

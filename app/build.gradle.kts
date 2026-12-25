@@ -32,9 +32,10 @@ android {
                 .get()
                 .trim()
         buildConfigField("String", "SERVER_VERSION", "\"$serverVersion\"")
-        // Only the ABIs scripts/server.sh builds the server for; a device with neither refuses
-        // the install rather than installing an app with no server.
-        ndk { abiFilters += setOf("arm64-v8a", "x86_64") }
+        // The only ABI scripts/server.sh builds the server for; any other device refuses the
+        // install rather than installing an app with no server. On x86_64 Android's seccomp
+        // filter kills the server.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     // The release key reaches the build only through scripts/release.sh in the release job.
@@ -78,14 +79,14 @@ android {
         abortOnError = true
         // Upstream releases must not turn a green tree red overnight.
         disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
-        // targetSdk stays below the latest on purpose; defaultConfig says why.
-        disable += "OldTargetApi"
+        // targetSdk stays below the latest, and x86_64 out, on purpose; defaultConfig says why.
+        disable += setOf("OldTargetApi", "ChromeOsAbiSupport")
     }
 }
 
 ktfmt { kotlinLangStyle() }
 
-// make server writes the executables per ABI into build/jniLibs; Gradle packs whatever is there.
+// make writes the executables into build/jniLibs/<abi>; Gradle packs whatever is there.
 androidComponents {
     onVariants {
         it.sources.jniLibs?.addStaticSourceDirectory(
