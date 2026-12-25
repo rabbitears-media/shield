@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 
 SOURCE=app/build.gradle.kts
 # What ships: the APK, the server and tools it packs, and its release notes.
-PATHS="app gradle build.gradle.kts settings.gradle.kts gradle.properties changelog-shield.json server-version scripts/server.sh"
+PATHS="app gradle build.gradle.kts settings.gradle.kts gradle.properties changelog-shield.json server-version scripts/server.sh scripts/ffmpeg.sh"
 
 die() { echo "error: $*" >&2; exit 1; }
 
