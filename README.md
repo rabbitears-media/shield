@@ -46,7 +46,7 @@ on Google Play, which allows All files access for no media app.
 ------------------------------------------------------------------------
 ## Requirements
 - macOS with Homebrew, `make` and `git`.
-- JDK 21, the Android SDK and NDK, Go, Node, cmake, pkg-config and
+- JDK 21, the Android SDK and NDK, Go, Node, GNU make, cmake, pkg-config and
   shellcheck, which `make deps` installs.
 
 ------------------------------------------------------------------------
