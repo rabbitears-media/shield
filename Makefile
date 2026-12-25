@@ -29,18 +29,19 @@ help: ## Print this target list
 
 # Without Homebrew, JAVA_HOME and ANDROID_HOME name a JDK and an SDK that are
 # already there, with sdkmanager, and Go, Node, cmake and pkg-config are on PATH.
-deps: ## Install a JDK, the Android SDK and NDK, Go, Node, cmake, pkg-config and shellcheck
+deps: ## Install a JDK, the Android SDK and NDK, Go, Node, GNU make, cmake, pkg-config and shellcheck
 ifneq ($(BREW),)
 	brew list --formula openjdk@21 >/dev/null 2>&1 || brew install openjdk@21
 	brew list --cask android-commandlinetools >/dev/null 2>&1 || brew install --cask android-commandlinetools
 	$(ANDROID) sdk install $(SDK_PACKAGES)
 	command -v go >/dev/null || brew install go
 	command -v node >/dev/null || brew install node
+	command -v gmake >/dev/null || brew install make
 	command -v cmake >/dev/null || brew install cmake
 	command -v pkg-config >/dev/null || brew install pkgconf
 	command -v shellcheck >/dev/null || brew install shellcheck
 else
-	[ -d "$(ANDROID_NDK_HOME)" ] || yes | "$(ANDROID_HOME)/cmdline-tools/latest/bin/sdkmanager" "ndk;$(NDK_VERSION)" >/dev/null
+	$(foreach p,$(SDK_PACKAGES),[ -d "$(ANDROID_HOME)/$(p)" ] || yes | "$(ANDROID_HOME)/cmdline-tools/latest/bin/sdkmanager" "$(subst /,;,$(p))" >/dev/null || exit;)
 	command -v shellcheck >/dev/null || sudo apt-get install -y shellcheck
 endif
 
