@@ -77,13 +77,14 @@ jobs:
           cache-provider: basic
           cache-read-only: true
       # The server's source, and so its go.mod, is cloned by scripts/server.sh.
+      # As release.yaml, so the release builds what ci checked.
       - uses: actions/setup-go@v7
         with:
-          go-version: stable
+          go-version: '1.27.4'
           cache: false
       - uses: actions/setup-node@v7
         with:
-          node-version: lts/*
+          node-version: 24
       # ffmpeg takes most of the build, and changes only with its script and
       # the NDK.
       - id: ndk
