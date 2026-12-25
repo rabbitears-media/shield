@@ -84,13 +84,24 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: lts/*
-      # ffmpeg takes most of the build, and changes only with its script.
-      - uses: actions/cache@v6
+      # ffmpeg takes most of the build, and changes only with its script and
+      # the NDK.
+      - id: ndk
+        run: |
+          version=$(sed -n 's/^NDK_VERSION *:= *//p' Makefile)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - id: ffmpeg-cache
+        uses: actions/cache@v6
         with:
           path: |
             build/jniLibs/arm64-v8a/libffmpeg.so
             build/jniLibs/arm64-v8a/libffprobe.so
-          key: ffmpeg-${{ hashFiles('scripts/ffmpeg.sh') }}
+          key: ffmpeg-${{ steps.ndk.outputs.version }}-${{ hashFiles('scripts/ffmpeg.sh') }}
+      # The cache restores the files' old times, which make would find older
+      # than the checked-out script and so rebuild.
+      - if: steps.ffmpeg-cache.outputs.cache-hit == 'true'
+        run: touch build/jniLibs/arm64-v8a/libffmpeg.so build/jniLibs/arm64-v8a/libffprobe.so
       - run: make deps
       - run: make build/app-debug.apk
       - uses: actions/upload-artifact@v7
