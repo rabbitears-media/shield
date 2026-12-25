@@ -4,8 +4,9 @@
 # <out-dir>/libffmpeg.so and <out-dir>/libffprobe.so, with libx264, libx265
 # (10-bit, for the server's Main 10 HEVC) and the MediaCodec decoders and
 # encoders. Sources, builds and downloads live under FFMPEG_WORK (default
-# build/ffmpeg). ANDROID_NDK_HOME names the NDK; the host needs curl, make,
-# cmake, pkg-config, and nasm for x86_64. Relative paths are from the repo.
+# build/ffmpeg). ANDROID_NDK_HOME names the NDK; the host needs curl, git,
+# make, cmake, pkg-config, and nasm for x86_64. Relative paths are from the
+# repo.
 #
 # The outputs are PIE executables named lib*.so: Android runs an app's
 # executables only from its native library folder, and only under that name.
@@ -17,7 +18,6 @@ ffmpeg_version=9.1
 ffmpeg_sha256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
 # The head of x264's stable branch.
 x264_commit=b35605ace3ddf7c1a5d67a2eb553f034aef41d55
-x264_sha256=6eeb82934e69fd51e043bd8c5b0d152839638d1ce7aa4eea65a3fedcf83ff224
 x265_version=4.2
 x265_sha256=40b1ea0453e0309f0eba934e0ddf533f8f6295966679e8894e8f1c1c8d5e1210
 # The app's minSdk: the NDK links against no newer API than the device has.
@@ -46,7 +46,7 @@ esac
 bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$host/bin"
 [ -x "$bin/$triple$api-clang" ] || die "no NDK toolchain for $triple$api at $bin"
 
-tools=(curl cmake pkg-config)
+tools=(curl git cmake pkg-config)
 [ "$arch" != x86_64 ] || tools+=(nasm)
 for tool in "${tools[@]}"; do
     command -v "$tool" >/dev/null || die "$tool is required"
@@ -90,8 +90,32 @@ fetch() {
 
 fetch "https://ffmpeg.org/releases/ffmpeg-$ffmpeg_version.tar.xz" "$ffmpeg_sha256" \
     "ffmpeg-$ffmpeg_version.tar.xz"
-fetch "https://code.videolan.org/videolan/x264/-/archive/$x264_commit/x264-$x264_commit.tar.bz2" \
-    "$x264_sha256" "x264-$x264_commit.tar.bz2"
+
+# GitLab's on-the-fly archives are not byte-stable, so x264 comes from git at
+# its pinned commit. The cache keeps an archive of that checkout, the source
+# the release offers; once there it is used as is, since only this script
+# writes it.
+x264_archive="$dl/x264-$x264_commit.tar.gz"
+if [ ! -f "$x264_archive" ]; then
+    x264_url=https://code.videolan.org/videolan/x264.git
+    x264_git="$work/$abi/x264-git"
+    git init --quiet "$x264_git"
+    if git -C "$x264_git" fetch --quiet --depth 1 "$x264_url" "$x264_commit"; then
+        git -C "$x264_git" checkout --quiet FETCH_HEAD
+    else
+        # The server refuses to fetch a commit by its hash.
+        rm -rf "$x264_git"
+        git clone --quiet --no-checkout "$x264_url" "$x264_git"
+        git -C "$x264_git" checkout --quiet "$x264_commit"
+    fi
+    [ "$(git -C "$x264_git" rev-parse HEAD)" = "$x264_commit" ] ||
+        die "x264's checkout is not at its pinned commit"
+    git -C "$x264_git" archive --format=tar.gz --prefix="x264-$x264_commit/" \
+        --output="$x264_archive.$$" HEAD
+    mv "$x264_archive.$$" "$x264_archive"
+fi
+tar -xf "$x264_archive" -C "$src"
+
 fetch "https://download.videolan.org/pub/videolan/x265/x265_$x265_version.tar.gz" "$x265_sha256" \
     "x265_$x265_version.tar.gz"
 
