@@ -8,28 +8,28 @@ class HealthTest {
     fun readsVersionNameAndId() {
         val h =
             parseHealth(
-                """{"status":"ok","version":"0.59.1","setupRequired":false,"passwordReset":false,""" +
+                """{"status":"ok","version":"0.60.0","setupRequired":false,"passwordReset":false,""" +
                     """"serverName":"Den","serverId":"0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"}""",
             )
 
-        assertEquals(Health("0.59.1", "Den", "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"), h)
+        assertEquals(Health("0.60.0", "Den", "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"), h)
     }
 
     @Test
     fun aServerBeforeFirstRunHasNoNameOrId() {
         val h =
             parseHealth(
-                """{"status":"ok","version":"0.59.1","setupRequired":true,"passwordReset":false}""",
+                """{"status":"ok","version":"0.60.0","setupRequired":true,"passwordReset":false}""",
             )
 
-        assertEquals(Health("0.59.1", null, null), h)
+        assertEquals(Health("0.60.0", null, null), h)
     }
 
     @Test
     fun aNullNameOrIdIsAbsent() {
-        val h = parseHealth("""{"version":"0.59.1","serverName":null,"serverId":null}""")
+        val h = parseHealth("""{"version":"0.60.0","serverName":null,"serverId":null}""")
 
-        assertEquals(Health("0.59.1", null, null), h)
+        assertEquals(Health("0.60.0", null, null), h)
     }
 
     @Test
