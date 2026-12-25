@@ -44,6 +44,9 @@ jobs:
         with:
           node-version: lts/*
       - run: make deps
+      # The server's web client installs from npm, and ffmpeg's libraries build
+      # from source, here, away from the upload key's secrets.
+      - run: make server ffmpeg
       - run: make release TAG="$GITHUB_REF_NAME"
         env:
           ANDROID_UPLOAD_KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
