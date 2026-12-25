@@ -12,7 +12,11 @@ class Advertiser(private val nsd: NsdManager) {
     private var advertised: Pair<String, String?>? = null
     private var listener: NsdManager.RegistrationListener? = null
 
-    /** Registers [name] and [id], replacing a registration of others. */
+    /**
+     * Registers [name] and [id], replacing a registration of others. A registration that fails is
+     * forgotten, so the next call registers again.
+     */
+    @Synchronized
     fun advertise(name: String, id: String?) {
         if (advertised == name to id) return
         stop()
@@ -31,6 +35,12 @@ class Advertiser(private val nsd: NsdManager) {
 
                 override fun onRegistrationFailed(info: NsdServiceInfo, error: Int) {
                     Log.w(TAG, "LAN discovery registration failed: $error")
+                    synchronized(this@Advertiser) {
+                        if (listener === this) {
+                            listener = null
+                            advertised = null
+                        }
+                    }
                 }
 
                 override fun onServiceUnregistered(info: NsdServiceInfo) {}
@@ -42,6 +52,7 @@ class Advertiser(private val nsd: NsdManager) {
         advertised = name to id
     }
 
+    @Synchronized
     fun stop() {
         listener?.let { runCatching { nsd.unregisterService(it) } }
         listener = null
