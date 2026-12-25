@@ -36,13 +36,15 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
+      # The Go of the server's go.mod and the Node of its own release; Go fetches
+      # a newer toolchain itself when a later server-version needs one.
       - uses: actions/setup-go@v7
         with:
-          go-version: stable
+          go-version: '1.27.4'
           cache: false
       - uses: actions/setup-node@v7
         with:
-          node-version: lts/*
+          node-version: 24
       - run: make deps
       # The server's web client installs from npm, and ffmpeg's libraries build
       # from source, here, away from the upload key's secrets.
