@@ -76,8 +76,9 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
-      # The server's source, and so its go.mod, is cloned by scripts/server.sh.
-      # As release.yaml, so the release builds what ci checked.
+      # The Go of the server's go.mod, which scripts/server.sh clones only later,
+      # and the Node of its own release; release.yaml matches, so the release
+      # builds what ci checked.
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27.4'
