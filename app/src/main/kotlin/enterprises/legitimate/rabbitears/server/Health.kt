@@ -7,12 +7,12 @@ data class Health(val version: String, val name: String?, val id: String?)
 
 fun parseHealth(json: String): Health {
     val o = JSONObject(json)
-    return Health(
-        o.getString("version"),
-        o.optString("serverName").ifBlank { null },
-        o.optString("serverId").ifBlank { null },
-    )
+    return Health(o.getString("version"), o.text("serverName"), o.text("serverId"))
 }
+
+// Android's optString gives "null" for a JSON null, where the JVM's org.json gives "".
+private fun JSONObject.text(key: String): String? =
+    if (isNull(key)) null else getString(key).ifBlank { null }
 
 /** The longest a DNS-SD instance name may be, in UTF-8 bytes. */
 private const val MAX_INSTANCE = 63

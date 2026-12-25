@@ -26,6 +26,13 @@ class HealthTest {
     }
 
     @Test
+    fun aNullNameOrIdIsAbsent() {
+        val h = parseHealth("""{"version":"0.59.1","serverName":null,"serverId":null}""")
+
+        assertEquals(Health("0.59.1", null, null), h)
+    }
+
+    @Test
     fun instanceNamesMatchTheServersOwn() {
         assertEquals("Rabbit Ears", instanceName(null))
         assertEquals("Rabbit Ears", instanceName(" \n "))
